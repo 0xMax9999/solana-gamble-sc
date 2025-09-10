@@ -3,12 +3,15 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 use crate::{
     states::BetState,
     errors::HamsterBetError,
-    constants::TOKEN_MINT_ADDRESS,
+    constants::{TOKEN_MINT_ADDRESS, ADMIN_WALLET},
 };
 
 #[derive(Accounts)]
 pub struct SettleBet<'info> {
-    #[account(mut)]
+    #[account(
+        mut,
+        constraint = user.key() == ADMIN_WALLET.parse::<Pubkey>().unwrap() @ HamsterBetError::InvalidAdmin
+    )]
     pub user: Signer<'info>,
 
     #[account(
@@ -65,41 +68,62 @@ pub fn settle_bet(ctx: Context<SettleBet>) -> Result<()> {
     require!(bet.winner_number > 0, HamsterBetError::InvalidWinnerNumber);
     
     // Get the bet amount for the winner number
-    let position_bet_amount = bet.position_bets[(bet.winner_number -1) as usize]; 
+    let position_bet_amount = bet.position_bets[(bet.winner_number -1) as usize];
 
-    // Ensure the position bet amount is valid
-    require!(position_bet_amount > 0, HamsterBetError::InvalidPositionBetAmount);
+    if position_bet_amount == 0 {
+        require!(ctx.accounts.user.key() == ctx.accounts.bettor.key(), HamsterBetError::InvaildBettorKey);
 
-    for i in 0..bet.bettors.len() {
-        if bet.bet_numbers[i] == bet.winner_number-1 && bet.bets[i] > 0 && bet.bettors[i] == bettor.key() {
+        let seeds = &[b"vault".as_ref(), &[ctx.bumps.vault]];
+        let signer = &[&seeds[..]];
 
-            let reward_amount = bet.bets[i] * bet.total_pot / position_bet_amount;
-            
-            let seeds = &[b"vault".as_ref(), &[ctx.bumps.vault]];
-            let signer = &[&seeds[..]];
+        // Transfer Token from vault to user
+        let cpi_accounts = Transfer {
+            from: ctx.accounts.vault_token_account.to_account_info(),
+            to: ctx.accounts.user_token_account.to_account_info(),
+            authority: ctx.accounts.vault.to_account_info(),
+        };
+                
+        let cpi_ctx = CpiContext::new_with_signer(
+            ctx.accounts.token_program.to_account_info(),
+            cpi_accounts,
+            signer
+        );
+        
+        token::transfer(cpi_ctx, bet.total_pot)?;
 
-            // Transfer Token from vault to user
-            let cpi_accounts = Transfer {
-                from: ctx.accounts.vault_token_account.to_account_info(),
-                to: ctx.accounts.user_token_account.to_account_info(),
-                authority: ctx.accounts.vault.to_account_info(),
-            };
-                    
-            let cpi_ctx = CpiContext::new_with_signer(
-                ctx.accounts.token_program.to_account_info(),
-                cpi_accounts,
-                signer
-            );
-            
-            token::transfer(cpi_ctx, reward_amount)?;
+    } else {
+        for i in 0..bet.bettors.len() {
+            if bet.bet_numbers[i] == bet.winner_number-1 && bet.bets[i] > 0 && bet.bettors[i] == bettor.key() {
+    
+                let reward_amount = bet.bets[i] * bet.total_pot / position_bet_amount;
+                
+                let seeds = &[b"vault".as_ref(), &[ctx.bumps.vault]];
+                let signer = &[&seeds[..]];
+    
+                // Transfer Token from vault to user
+                let cpi_accounts = Transfer {
+                    from: ctx.accounts.vault_token_account.to_account_info(),
+                    to: ctx.accounts.user_token_account.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                };
+                        
+                let cpi_ctx = CpiContext::new_with_signer(
+                    ctx.accounts.token_program.to_account_info(),
+                    cpi_accounts,
+                    signer
+                );
+                
+                token::transfer(cpi_ctx, reward_amount)?;
+    
+                bet.bettors[i] = Pubkey::default();
+                bet.bets[i] = 0;
+                
+                msg!("Bet settled successfully! User: {}, Amount: {}, Bet Number: {}", 
+                     bettor.key(), reward_amount, bet.winner_number);
+            }
+        }   
+    }
 
-            bet.bettors[i] = Pubkey::default();
-            bet.bets[i] = 0;
-            
-            msg!("Bet settled successfully! User: {}, Amount: {}, Bet Number: {}", 
-                 bettor.key(), reward_amount, bet.winner_number);
-        }
-    }   
 
     Ok(())
 }       

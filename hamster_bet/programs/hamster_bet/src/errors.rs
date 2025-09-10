@@ -26,6 +26,9 @@ pub enum HamsterBetError {
     #[msg("Winner Number is not valid")]
     InvalidWinnerNumber,
 
+    #[msg("Winner Number is already set")]
+    WinnerAlreadySet,
+
     #[msg("Winner Setting Time is not valid")]
     InvalidWinnerSetTime,
 
@@ -33,5 +36,8 @@ pub enum HamsterBetError {
     NotSettleTime,
 
     #[msg("Never bet on this position")] 
-    InvalidPositionBetAmount
+    InvalidPositionBetAmount,
+
+    #[msg("Invalid Bettor Key")]
+    InvaildBettorKey,
 }

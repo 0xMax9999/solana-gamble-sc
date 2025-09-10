@@ -29,6 +29,9 @@ pub fn set_winner(ctx: Context<SetWinner>, winner_number: u16) -> Result<()> {
 
     // Ensure the winner number is valid
     require!(winner_number > 0 && winner_number <= MAX_BET_NUMBER, HamsterBetError::InvalidWinnerNumber);
+    
+    // Ensure the winner number is not already set      
+    require!(bet.winner_number == 0, HamsterBetError::WinnerAlreadySet);
 
     // Ensure the position_bets array has enough elements for the winner number
     if bet.position_bets.len() < MAX_BET_NUMBER as usize {
