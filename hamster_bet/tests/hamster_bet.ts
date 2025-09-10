@@ -104,7 +104,7 @@ describe("hamster_bet", () => {
     transaction.add(transferIx);
 
     const placeBetTx = await program.methods
-      .placeBet(new BN(1), new BN(1000000000))
+      .placeBet(new BN(2), new BN(1000000000))
       .accounts({
         user: creator.publicKey,
         betAccount,
@@ -128,4 +128,25 @@ describe("hamster_bet", () => {
     const betState = await program.account.betState.fetch(betAccount);
     console.log(betState);
   });
+
+  it("Set winner", async () => {
+    const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId);
+
+    const setWinnerTx = await program.methods
+      .setWinner(new BN(2))
+      .accounts({
+        user: creator.publicKey,
+        betAccount,
+      })
+      .signers([creator])
+      .transaction();
+
+    setWinnerTx.feePayer = creator.publicKey
+    setWinnerTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash
+
+    const sig = await sendAndConfirmTransaction(connection, setWinnerTx, [creator]);
+
+    const betState = await program.account.betState.fetch(betAccount);
+    console.log(betState);
+  })
 });

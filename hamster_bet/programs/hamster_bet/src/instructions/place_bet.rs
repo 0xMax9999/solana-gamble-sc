@@ -52,7 +52,7 @@ pub struct PlaceBet<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn place_bet(ctx: Context<PlaceBet>, bet_number: u64, bet_amount: u64) -> Result<()> {
+pub fn place_bet(ctx: Context<PlaceBet>, bet_number: u16, bet_amount: u64) -> Result<()> {
     let bet = &mut ctx.accounts.bet_account;
 
     let timestamp = Clock::get()?.unix_timestamp;
@@ -73,7 +73,7 @@ pub fn place_bet(ctx: Context<PlaceBet>, bet_number: u64, bet_amount: u64) -> Re
     token::transfer(cpi_ctx, bet_amount)?;
     
     // Add the bet to the bet state
-    bet.append(ctx.accounts.user.key(), bet_amount, bet_number);
+    bet.append(ctx.accounts.user.key(), bet_amount, bet_number)?;
     
     msg!("Bet placed successfully! User: {}, Amount: {}, Bet Number: {}", 
          ctx.accounts.user.key(), bet_amount, bet_number);

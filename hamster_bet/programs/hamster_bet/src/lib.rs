@@ -18,8 +18,15 @@ pub mod hamster_bet {
         instructions::initialize_bet(ctx, betting_end_time)
     }
 
-    pub fn place_bet(ctx: Context<PlaceBet>, bet_number: u64, bet_amount: u64) -> Result<()> {
+    pub fn place_bet(ctx: Context<PlaceBet>, bet_number: u16, bet_amount: u64) -> Result<()> {
         instructions::place_bet(ctx, bet_number, bet_amount)
     }
 
+    pub fn set_winner(ctx: Context<SetWinner>, winner_number: u16) -> Result<()> {
+        instructions::set_winner(ctx, winner_number)
+    }
+
+    pub fn settle_bet(ctx: Context<SettleBet>) -> Result<()> {
+        instructions::settle_bet(ctx)
+    }
 }

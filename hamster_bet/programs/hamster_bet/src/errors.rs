@@ -19,4 +19,16 @@ pub enum HamsterBetError {
     
     #[msg("Betting is already ended")]
     BettingEnded,
+    
+    #[msg("Arithmetic overflow occurred")]
+    ArithmeticOverflow,
+
+    #[msg("Winner Number is not valid")]
+    InvalidWinnerNumber,
+
+    #[msg("Winner Setting Time is not valid")]
+    InvalidWinnerSetTime,
+
+    #[msg("Not settling time")]
+    NotSettleTime,
 }
