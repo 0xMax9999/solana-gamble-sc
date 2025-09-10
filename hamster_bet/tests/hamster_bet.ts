@@ -1,7 +1,10 @@
 import * as anchor from "@coral-xyz/anchor";
 import { Program } from "@coral-xyz/anchor";
 import { HamsterBet } from "../target/types/hamster_bet";
-import { Connection, Keypair, PublicKey, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from "@solana/web3.js";
+import { createMint, getOrCreateAssociatedTokenAccount, mintTo, getAssociatedTokenAddress, TOKEN_PROGRAM_ID } from "@solana/spl-token"
+
+import { BN } from "bn.js";
 
 const connection = new Connection("http://localhost:8899");
 
@@ -10,7 +13,9 @@ describe("hamster_bet", () => {
   // Configure the client to use the local cluster.
   anchor.setProvider(provider);
 
-  const creator = Keypair.generate();
+  const creator = Keypair.fromSecretKey(new Uint8Array([
+    117,  35, 204, 125, 239,  62, 238,  50, 245, 254,  74, 250,  29, 164, 241, 143,  35,  50, 160, 204, 124, 242, 108,  68, 208, 233,  23, 224, 233,  18, 128, 241, 173, 183,  37, 119, 223, 123, 218,  73,  82, 244, 108, 214, 158, 165, 236,  35, 185, 118,   3,   8,  61,  42, 103, 17,  24, 238,  97, 169, 253, 169,   5,   7
+  ]));
 
   const program = anchor.workspace.hamsterBet as Program<HamsterBet>;
 
@@ -33,11 +38,29 @@ describe("hamster_bet", () => {
     console.log("Creator wallet balance : ", (await connection.getBalance(creator.publicKey)) / 10 ** 9, "SOL")
   })
 
+  let mint: PublicKey;
+  let userTokenAccount: PublicKey;
+
+  it("Create mint", async () => {
+    mint = await createMint(connection, creator, creator.publicKey, creator.publicKey, 9)
+    console.log('mint address: ', mint.toBase58());
+
+    userTokenAccount = (await getOrCreateAssociatedTokenAccount(connection, creator, mint, creator.publicKey)).address
+    await mintTo(connection, creator, mint, userTokenAccount, creator.publicKey, 1000000000)
+    const tokenBalance = await connection.getTokenAccountBalance(userTokenAccount)
+    console.log("token Balance in user:", tokenBalance.value.uiAmount)
+    console.log('token successfully minted');
+  })
+
   it("Is initialized!", async () => {
     const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId)
-    // Add your test here.
+
+    const currentTime = Math.floor(Date.now() / 1000);
+    const bettingEndTime = currentTime + 3600;
+
+
     const createBetTx = await program.methods
-      .createBet()
+      .initializeBet(new BN(bettingEndTime))
       .accounts({
         user: creator.publicKey,
         betAccount,
@@ -49,14 +72,60 @@ describe("hamster_bet", () => {
     createBetTx.feePayer = creator.publicKey
     createBetTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash
 
-    console.log(await connection.simulateTransaction(createBetTx));
-
     const sig = await sendAndConfirmTransaction(connection, createBetTx, [creator]);
-    console.log(sig);
 
     const betState = await program.account.betState.fetch(betAccount);
-    console.log(betState);
+
+    // const mint2 = await createMint(connection, creator, creator.publicKey, creator.publicKey, 9)
+    // console.log('mint 2 address: ', mint2.toBase58());
+
+
+
+    // await mintTo(connection, creator, mint2, tokenAta2, betAccount, BigInt(1000000000))
+    // const tokenBalance = await connection.getTokenAccountBalance(tokenAta2)
+    // console.log("token 2 Balance in user:", tokenBalance.value.uiAmount)
+    // console.log('token 2 successfully minted');
 
   });
   
+  it("Place bet", async () => {
+    const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId)
+    const [vaultAccount] = PublicKey.findProgramAddressSync([Buffer.from("vault")], program.programId)
+
+    const vaultTokenAccount = PublicKey.findProgramAddressSync([Buffer.from("vault"), mint.toBuffer()], program.programId)[0]
+    
+    const transaction = new Transaction();
+    const transferIx = SystemProgram.transfer({
+      fromPubkey: creator.publicKey,
+      toPubkey: vaultAccount,
+      lamports: 890_880,
+    });
+
+    transaction.add(transferIx);
+
+    const placeBetTx = await program.methods
+      .placeBet(new BN(1), new BN(1000000000))
+      .accounts({
+        user: creator.publicKey,
+        betAccount,
+        vault: vaultAccount,
+        userTokenAccount,
+        vaultTokenAccount,
+        mint,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: anchor.web3.SystemProgram.programId,
+      })
+      .signers([creator])
+      .transaction();
+
+    placeBetTx.feePayer = creator.publicKey
+    placeBetTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash
+
+    transaction.add(placeBetTx);
+
+    const sig = await sendAndConfirmTransaction(connection, placeBetTx, [creator]);
+
+    const betState = await program.account.betState.fetch(betAccount);
+    console.log(betState);
+  });
 });
