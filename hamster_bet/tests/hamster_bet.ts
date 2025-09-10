@@ -58,7 +58,6 @@ describe("hamster_bet", () => {
     const currentTime = Math.floor(Date.now() / 1000);
     const bettingEndTime = currentTime + 3600;
 
-
     const createBetTx = await program.methods
       .initializeBet(new BN(bettingEndTime))
       .accounts({
@@ -74,17 +73,7 @@ describe("hamster_bet", () => {
 
     const sig = await sendAndConfirmTransaction(connection, createBetTx, [creator]);
 
-    const betState = await program.account.betState.fetch(betAccount);
-
-    // const mint2 = await createMint(connection, creator, creator.publicKey, creator.publicKey, 9)
-    // console.log('mint 2 address: ', mint2.toBase58());
-
-
-
-    // await mintTo(connection, creator, mint2, tokenAta2, betAccount, BigInt(1000000000))
-    // const tokenBalance = await connection.getTokenAccountBalance(tokenAta2)
-    // console.log("token 2 Balance in user:", tokenBalance.value.uiAmount)
-    // console.log('token 2 successfully minted');
+    console.log(await getBetState(betAccount));
 
   });
   
@@ -125,15 +114,14 @@ describe("hamster_bet", () => {
 
     const sig = await sendAndConfirmTransaction(connection, placeBetTx, [creator]);
 
-    const betState = await program.account.betState.fetch(betAccount);
-    console.log(betState);
+    console.log(await getBetState(betAccount));
   });
 
   it("Set winner", async () => {
     const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId);
 
     const setWinnerTx = await program.methods
-      .setWinner(new BN(2))
+      .setWinner(new BN(3))
       .accounts({
         user: creator.publicKey,
         betAccount,
@@ -146,7 +134,84 @@ describe("hamster_bet", () => {
 
     const sig = await sendAndConfirmTransaction(connection, setWinnerTx, [creator]);
 
-    const betState = await program.account.betState.fetch(betAccount);
-    console.log(betState);
+    console.log(await getBetState(betAccount));
   })
+
+  it("Settle bet", async () => {
+    const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId);
+
+    const [vaultAccount] = PublicKey.findProgramAddressSync([Buffer.from("vault")], program.programId);
+    const [vaultTokenAccount] = PublicKey.findProgramAddressSync([Buffer.from("vault"), mint.toBuffer()], program.programId);
+
+    const settleBetTx = await program.methods
+      .settleBet()
+      .accounts({
+        user: creator.publicKey,
+        bettor: creator.publicKey,
+        betAccount,
+        vault: vaultAccount,
+        userTokenAccount,
+        vaultTokenAccount,
+        mint,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: anchor.web3.SystemProgram.programId,
+      })
+      .signers([creator])
+      .transaction();
+
+    settleBetTx.feePayer = creator.publicKey
+    settleBetTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash
+
+    const sig = await sendAndConfirmTransaction(connection, settleBetTx, [creator]);
+
+    console.log(await getBetState(betAccount));
+  })
+
+  
+  it("Is initialized!", async () => {
+    const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId)
+
+    const currentTime = Math.floor(Date.now() / 1000);
+    const bettingEndTime = currentTime + 3600;
+
+    const createBetTx = await program.methods
+      .initializeBet(new BN(bettingEndTime))
+      .accounts({
+        user: creator.publicKey,
+        betAccount,
+        systemProgram: anchor.web3.SystemProgram.programId,
+      })
+      .signers([creator])
+      .transaction();
+
+    createBetTx.feePayer = creator.publicKey
+    createBetTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash
+
+    const sig = await sendAndConfirmTransaction(connection, createBetTx, [creator]);
+
+    console.log(await getBetState(betAccount));
+
+  });
+
+  async function getBetState(betAccount: PublicKey) {
+    const betState = await program.account.betState.fetch(betAccount);
+    return {
+      bettors: betState.bettors.map(pubkey => pubkey.toBase58()),
+      bets: betState.bets.map(bet => bet.toNumber()),
+      betNumbers: betState.betNumbers.map(number => number),
+      positionBets: betState.positionBets.map(bet => bet.toNumber()),
+      bettorCount: betState.bettorCount.toNumber(),
+      totalPot: betState.totalPot.toNumber(),
+      bettingEndTime: betState.bettingEndTime.toNumber(),
+      winnerNumber: betState.winnerNumber,
+    };
+  }
+
+  async function getWinnerBettors() {
+    const [betAccount] = PublicKey.findProgramAddressSync([Buffer.from("bet")], program.programId);
+    const betState = await getBetState(betAccount);
+    const winnerBettors = betState.bettors.filter((bettor, index) => betState.betNumbers[index] === betState.winnerNumber);
+    return winnerBettors;
+  }
+  
 });

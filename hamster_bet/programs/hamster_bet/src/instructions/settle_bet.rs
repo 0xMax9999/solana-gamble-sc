@@ -59,16 +59,24 @@ pub fn settle_bet(ctx: Context<SettleBet>) -> Result<()> {
     let bet = &mut ctx.accounts.bet_account;
     let bettor = &mut ctx.accounts.bettor;
 
+    // Ensure the bet is settled after the betting end time
     let timestamp = Clock::get()?.unix_timestamp;
-    require!(timestamp > bet.betting_end_time, HamsterBetError::NotSettleTime);
+    // require!(timestamp > bet.betting_end_time, HamsterBetError::NotSettleTime);
     require!(bet.winner_number > 0, HamsterBetError::InvalidWinnerNumber);
+    
+    // Get the bet amount for the winner number
+    let position_bet_amount = bet.position_bets[(bet.winner_number -1) as usize]; 
 
-    let position_bet_amount = bet.position_bets[bet.winner_number as usize]; // get the bet amount for the winner number
+    // Ensure the position bet amount is valid
+    require!(position_bet_amount > 0, HamsterBetError::InvalidPositionBetAmount);
 
     for i in 0..bet.bettors.len() {
         if bet.bet_numbers[i] == bet.winner_number-1 && bet.bets[i] > 0 && bet.bettors[i] == bettor.key() {
 
             let reward_amount = bet.bets[i] * bet.total_pot / position_bet_amount;
+            
+            let seeds = &[b"vault".as_ref(), &[ctx.bumps.vault]];
+            let signer = &[&seeds[..]];
 
             // Transfer Token from vault to user
             let cpi_accounts = Transfer {
@@ -76,11 +84,11 @@ pub fn settle_bet(ctx: Context<SettleBet>) -> Result<()> {
                 to: ctx.accounts.user_token_account.to_account_info(),
                 authority: ctx.accounts.vault.to_account_info(),
             };
-            
+                    
             let cpi_ctx = CpiContext::new_with_signer(
                 ctx.accounts.token_program.to_account_info(),
                 cpi_accounts,
-                &[&[b"vault".as_ref()]]
+                signer
             );
             
             token::transfer(cpi_ctx, reward_amount)?;

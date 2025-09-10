@@ -31,4 +31,7 @@ pub enum HamsterBetError {
 
     #[msg("Not settling time")]
     NotSettleTime,
+
+    #[msg("Never bet on this position")] 
+    InvalidPositionBetAmount
 }
